@@ -26,7 +26,9 @@ From crates.io:
 cargo install pimlint
 ```
 
-Build from source:
+Or download a binary archive for Linux (static musl, x86-64 and arm64), macOS or Windows from the
+[releases page](https://github.com/muelli/pimlint/releases).
+To build from source:
 
 ```sh
 cargo build --release
@@ -34,7 +36,7 @@ cargo build --release
 
 The program is `target/release/pimlint`.
 
-## Shell completions and man page
+### Shell completions and man page
 
 pimlint prints its own completion scripts and manual page:
 
@@ -46,6 +48,36 @@ pimlint man > ~/.local/share/man/man1/pimlint.1
 ```
 
 `elvish` and `powershell` are also supported.
+The release archives contain these files in `completions/` and `man/`.
+
+### Verify a download
+
+Each release file has a [cosign](https://github.com/sigstore/cosign) bundle (`.sigstore.json`) from keyless signing in the release workflow.
+`SHA256SUMS` lists all archives and is signed too.
+
+```sh
+cosign verify-blob \
+  --bundle pimlint-0.1.0-x86_64-unknown-linux-musl.tar.gz.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/muelli/pimlint/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  pimlint-0.1.0-x86_64-unknown-linux-musl.tar.gz
+```
+
+GitHub build provenance is also available: `gh attestation verify FILE --repo muelli/pimlint`.
+
+### Reproducible builds
+
+The Linux archives are byte-for-byte reproducible.
+The toolchain is pinned in `rust-toolchain.toml`, dependencies in `Cargo.lock`, and build paths are remapped.
+The release workflow builds them twice, in different directories on different runners, and stops if the hashes differ.
+To check a release yourself, from a clean checkout of the tag:
+
+```sh
+scripts/build-release.sh x86_64-unknown-linux-musl dist
+sha256sum dist/*.tar.gz   # compare with SHA256SUMS
+```
+
+The macOS and Windows archives are built the same way but are not verified to be reproducible.
 
 ## Run
 
@@ -120,6 +152,12 @@ The repairs are:
   pimlint changes this to `52.36;4.88`.
   It does this only if each number has the form `123` or `123,45`, and if the result is a valid position
   (latitude -90 to 90, longitude -180 to 180).
+
+## Releasing
+
+1. Change `version` in `Cargo.toml`, run `cargo test`, commit.
+2. `git tag v0.1.0 && git push origin v0.1.0`. The `release` workflow builds, verifies, signs and publishes the archives.
+3. `cargo publish` to put the crate on crates.io.
 
 ## Licence
 

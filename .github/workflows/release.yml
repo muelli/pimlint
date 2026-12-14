@@ -1,0 +1,146 @@
+# SPDX-FileCopyrightText: 2026 Tobias Mueller <muelli@cryptobitch.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Push a tag like v0.1.0 to build, verify, sign and release pimlint.
+# Run it by hand (workflow_dispatch) to build and verify without releasing.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag matches Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != Cargo.toml $version"; exit 1; }
+      - run: rustup toolchain install
+      - run: cargo test --locked
+      - run: cargo package --locked
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl,  os: ubuntu-24.04,     reproducible: true }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, reproducible: true }
+          - { target: aarch64-apple-darwin,       os: macos-15,         reproducible: false }
+          - { target: x86_64-apple-darwin,        os: macos-15,         reproducible: false }
+          - { target: x86_64-pc-windows-msvc,     os: windows-2025,     reproducible: false }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+        shell: bash
+      - run: scripts/build-release.sh ${{ matrix.target }} dist
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  # Rebuild the Linux targets from a second checkout in a different directory,
+  # on a fresh runner, and require identical bytes.
+  reproduce:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl,  os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: second/checkout/elsewhere
+      - run: rustup toolchain install
+        working-directory: second/checkout/elsewhere
+      - run: scripts/build-release.sh ${{ matrix.target }} "$GITHUB_WORKSPACE/rebuilt"
+        working-directory: second/checkout/elsewhere
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuilt-${{ matrix.target }}
+          path: rebuilt/*
+          if-no-files-found: error
+
+  compare:
+    needs: [build, reproduce]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*-linux-musl
+          path: first
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rebuilt-*
+          path: second
+          merge-multiple: true
+      - name: Both builds are byte-identical
+        run: |
+          (cd first && sha256sum *) | tee first.sums
+          (cd second && sha256sum *) | tee second.sums
+          diff first.sums second.sums && echo "reproducible: both builds match"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, compare]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write      # create the release
+      id-token: write      # keyless cosign signature and provenance
+      attestations: write  # GitHub build provenance
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Checksums and cosign signatures
+        working-directory: dist
+        run: |
+          sha256sum pimlint-* > SHA256SUMS
+          for f in pimlint-* SHA256SUMS; do
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          done
+          ls -l
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/pimlint-*
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --generate-notes

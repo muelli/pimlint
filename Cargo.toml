@@ -12,6 +12,11 @@ categories = ["command-line-utilities", "parser-implementations"]
 rust-version = "1.88"
 exclude = [".github/", "assets/", "scripts/", "rust-toolchain.toml"]
 
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
 [dependencies]
 anstream = "1.0.1"
 anstyle = "1.0.15"

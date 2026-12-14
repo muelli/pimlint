@@ -1,0 +1,4 @@
+# Pinned so that release builds are reproducible. Bump deliberately.
+[toolchain]
+channel = "1.97.1"
+profile = "minimal"
