@@ -4,6 +4,13 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 description = "Lint vCard and iCalendar exports for data a server will drop, refuse or misread"
+readme = "README.md"
+repository = "https://github.com/muelli/pimlint"
+homepage = "https://github.com/muelli/pimlint"
+keywords = ["vcard", "icalendar", "lint", "carddav", "caldav"]
+categories = ["command-line-utilities", "parser-implementations"]
+rust-version = "1.88"
+exclude = [".github/", "assets/", "scripts/", "rust-toolchain.toml"]
 
 [dependencies]
 anstream = "1.0.1"

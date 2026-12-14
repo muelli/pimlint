@@ -18,7 +18,15 @@ pimlint reads each file the way a server sees it:
   This includes the master and its RECURRENCE-ID overrides.
   The object also includes the VTIMEZONE components that it refers to.
 
-## Build
+## Install
+
+From crates.io:
+
+```sh
+cargo install pimlint
+```
+
+Build from source:
 
 ```sh
 cargo build --release
