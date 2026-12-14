@@ -24,6 +24,19 @@ cargo build --release
 
 The program is `target/release/pimlint`.
 
+## Shell completions and man page
+
+pimlint prints its own completion scripts and manual page:
+
+```sh
+pimlint completions bash > ~/.local/share/bash-completion/completions/pimlint
+pimlint completions zsh > ~/.zfunc/_pimlint          # zsh: ~/.zfunc must be in $fpath
+pimlint completions fish > ~/.config/fish/completions/pimlint.fish
+pimlint man > ~/.local/share/man/man1/pimlint.1
+```
+
+`elvish` and `powershell` are also supported.
+
 ## Run
 
 ```sh
@@ -43,12 +56,16 @@ Options:
 
 | Option | Effect |
 | --- | --- |
+| `-` | Read standard input. With `--fix`, use `--output`. |
 | `--format json` | Write all findings as one JSON array. |
+| `-q`, `--quiet` | Hide info findings and the summary line. |
+| `--color auto\|always\|never` | Colour the output. The default is `auto`: only on a terminal, and not if `NO_COLOR` is set. |
 | `--max-object-size N` | Set the object size limit. The default is `512K` (Stalwart's default). Use the suffix `K` or `M` for KiB or MiB. |
 | `--fix -o OUT` | Write a repaired copy to `OUT`. If `OUT` is a directory, each input file goes into it with the same name. |
 | `--fix --in-place` | Repair the input files. |
 | `--drop-dead-photos` | With `--fix`, also remove photos that point to local files. |
 
+When findings can be repaired, pimlint says so on standard error.
 The exit code is 0 if there are only info findings or no findings.
 The exit code is 1 if there is an error or a warning.
 With `--fix`, findings that pimlint repaired do not count.

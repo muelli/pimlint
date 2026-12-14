@@ -166,3 +166,47 @@ fn max_object_size_option() {
     ]);
     assert_eq!(out.status.code(), Some(0));
 }
+
+#[test]
+fn reads_standard_input() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_pimlint"))
+        .arg("-")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let data = std::fs::read(fixture("missing.vcf")).unwrap();
+    child.stdin.take().unwrap().write_all(&data).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("<stdin>:"));
+}
+
+#[test]
+fn quiet_hides_info_and_summary() {
+    let out = pimlint(&["-q", fixture("categories.ics").to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn completions_and_man_page() {
+    for shell in ["bash", "zsh", "fish", "elvish", "powershell"] {
+        let out = pimlint(&["completions", shell]);
+        assert_eq!(out.status.code(), Some(0), "{shell}");
+        assert!(!out.stdout.is_empty(), "{shell}");
+    }
+    let man = pimlint(&["man"]);
+    assert!(String::from_utf8_lossy(&man.stdout).contains(".TH pimlint"));
+}
+
+#[test]
+fn colour_only_when_asked() {
+    let f = fixture("geo.ics");
+    let plain = pimlint(&[f.to_str().unwrap()]);
+    assert!(!String::from_utf8_lossy(&plain.stdout).contains('\x1b'));
+    let coloured = pimlint(&["--color", "always", f.to_str().unwrap()]);
+    assert!(String::from_utf8_lossy(&coloured.stdout).contains('\x1b'));
+}

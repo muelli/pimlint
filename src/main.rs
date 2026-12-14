@@ -1,11 +1,32 @@
 // SPDX-FileCopyrightText: 2026 Tobias Mueller <muelli@cryptobitch.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use clap::{Parser, ValueEnum};
+use anstream::{ColorChoice, println};
+use anstyle::{AnsiColor, Style};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use clap_complete::Shell;
 use pimlint::{Options, Severity, lint};
 use serde::Serialize;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+const BOLD: Style = Style::new().bold();
+const DIM: Style = Style::new().dimmed();
+const GREEN: Style = Style::new()
+    .bold()
+    .fg_color(Some(anstyle::Color::Ansi(AnsiColor::Green)));
+const SEVERITY_STYLES: [Style; 3] = [
+    Style::new()
+        .bold()
+        .fg_color(Some(anstyle::Color::Ansi(AnsiColor::Cyan))),
+    Style::new()
+        .bold()
+        .fg_color(Some(anstyle::Color::Ansi(AnsiColor::Yellow))),
+    Style::new()
+        .bold()
+        .fg_color(Some(anstyle::Color::Ansi(AnsiColor::Red))),
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Format {
@@ -13,31 +34,82 @@ enum Format {
     Json,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Color {
+    Auto,
+    Always,
+    Never,
+}
+
 /// Lint vCard (.vcf) and iCalendar (.ics) exports for data that a server or
 /// client drops, refuses or misreads during a migration.
 #[derive(Parser)]
-#[command(version)]
+#[command(
+    version,
+    args_conflicts_with_subcommands = true,
+    subcommand_negates_reqs = true,
+    after_help = "\
+Examples:
+  pimlint contacts.vcf calendar.ics          Check files
+  pimlint --fix -o fixed/ *.vcf *.ics        Write repaired copies to fixed/
+  cat contacts.vcf | pimlint -               Read from standard input
+  pimlint completions bash > pimlint.bash    Shell completions
+
+Exit status: 0 clean (or info only), 1 errors or warnings, 2 usage or I/O error."
+)]
 struct Cli {
-    /// Files to check.
-    #[arg(required = true)]
+    #[command(subcommand)]
+    command: Option<Command>,
+    /// Files to check ('-' reads standard input).
+    #[arg(required = true, value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
     files: Vec<PathBuf>,
-    #[arg(long, value_enum, default_value = "human")]
+    /// Output format.
+    #[arg(long, value_enum, default_value = "human", value_name = "FORMAT")]
     format: Format,
+    /// When to use colour.
+    #[arg(long, value_enum, default_value = "auto", value_name = "WHEN")]
+    color: Color,
+    /// Hide info findings and the summary line.
+    #[arg(short, long)]
+    quiet: bool,
     /// Write a repaired copy (needs --output or --in-place).
-    #[arg(long)]
+    #[arg(long, help_heading = "Repair")]
     fix: bool,
     /// Output file, or a directory for one repaired copy per input.
-    #[arg(short, long, requires = "fix")]
+    #[arg(
+        short,
+        long,
+        requires = "fix",
+        value_name = "OUT",
+        value_hint = clap::ValueHint::AnyPath,
+        help_heading = "Repair"
+    )]
     output: Option<PathBuf>,
     /// Overwrite the input files with the repaired copy.
-    #[arg(long, requires = "fix", conflicts_with = "output")]
+    #[arg(
+        long,
+        requires = "fix",
+        conflicts_with = "output",
+        help_heading = "Repair"
+    )]
     in_place: bool,
     /// Let --fix remove PHOTO properties that point to local files.
-    #[arg(long)]
+    #[arg(long, help_heading = "Repair")]
     drop_dead_photos: bool,
-    /// Largest object a server accepts, in bytes (suffix K or M for KiB or MiB).
-    #[arg(long, default_value = "512K", value_parser = parse_size)]
+    /// Largest object a server accepts (suffix K or M for KiB or MiB).
+    #[arg(long, default_value = "512K", value_parser = parse_size, value_name = "SIZE")]
     max_object_size: usize,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Print a shell completion script to standard output.
+    Completions {
+        /// Shell to generate the script for.
+        shell: Shell,
+    },
+    /// Print the manual page (roff) to standard output.
+    Man,
 }
 
 fn parse_size(s: &str) -> Result<usize, String> {
@@ -86,8 +158,50 @@ fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+fn run_command(cmd: Command) -> std::io::Result<()> {
+    let mut app = Cli::command();
+    let mut out = std::io::stdout().lock();
+    match cmd {
+        Command::Completions { shell } => {
+            clap_complete::generate(shell, &mut app, "pimlint", &mut out)
+        }
+        Command::Man => clap_mangen::Man::new(app).render(&mut out)?,
+    }
+    out.flush()
+}
+
+fn read_input(path: &Path) -> std::io::Result<Vec<u8>> {
+    if path.as_os_str() == "-" {
+        let mut buf = Vec::new();
+        std::io::stdin().lock().read_to_end(&mut buf)?;
+        Ok(buf)
+    } else {
+        std::fs::read(path)
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Some(cmd) = cli.command {
+        return match run_command(cmd) {
+            Ok(()) => ExitCode::SUCCESS,
+            // A closed pipe (`pimlint man | head`) is not an error.
+            Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("pimlint: {e}");
+                ExitCode::from(2)
+            }
+        };
+    }
+    match cli.color {
+        Color::Auto => {}
+        Color::Always => ColorChoice::Always.write_global(),
+        Color::Never => ColorChoice::Never.write_global(),
+    }
+    if cli.in_place && cli.files.iter().any(|f| f.as_os_str() == "-") {
+        eprintln!("pimlint: --in-place cannot rewrite standard input; use --output");
+        return ExitCode::from(2);
+    }
     if cli.fix && cli.output.is_none() && !cli.in_place {
         eprintln!("pimlint: --fix needs --output or --in-place");
         return ExitCode::from(2);
@@ -107,8 +221,9 @@ fn main() -> ExitCode {
     let mut json = Vec::new();
     let mut counts = [0usize; 3];
     let mut failing = false;
+    let mut fixable_left = 0;
     for path in &cli.files {
-        let src = match std::fs::read(path) {
+        let src = match read_input(path) {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("pimlint: {}: {e}", path.display());
@@ -124,11 +239,19 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         }
-        let name = path.display().to_string();
+        let name = if path.as_os_str() == "-" {
+            "<stdin>".to_string()
+        } else {
+            path.display().to_string()
+        };
         for f in &report.findings {
             let fixed = cli.fix && f.fixable();
             counts[f.severity as usize] += 1;
             failing |= f.severity >= Severity::Warning && !fixed;
+            fixable_left += usize::from(f.fixable() && !fixed);
+            if cli.quiet && f.severity == Severity::Info && cli.format == Format::Human {
+                continue;
+            }
             if cli.format == Format::Json {
                 let j = JsonFinding {
                     file: &name,
@@ -145,12 +268,13 @@ fn main() -> ExitCode {
                 .map(|c| format!(" ({c})"))
                 .unwrap_or_default();
             let tag = match (fixed, f.fixable()) {
-                (true, _) => " [fixed]",
-                (false, true) => " [fixable]",
-                _ => "",
+                (true, _) => format!(" {GREEN}[fixed]{GREEN:#}"),
+                (false, true) => format!(" {DIM}[fixable]{DIM:#}"),
+                _ => String::new(),
             };
+            let sev = SEVERITY_STYLES[f.severity as usize];
             println!(
-                "{name}:{}: {} {}: {}{ctx}{tag}",
+                "{BOLD}{name}:{}:{BOLD:#} {sev}{}{sev:#} {BOLD}{}{BOLD:#}: {}{DIM}{ctx}{DIM:#}{tag}",
                 f.line,
                 f.severity.as_str(),
                 f.rule,
@@ -160,10 +284,17 @@ fn main() -> ExitCode {
     }
     match cli.format {
         Format::Json => println!("{}", serde_json::Value::Array(json)),
+        Format::Human if cli.quiet => {}
         Format::Human => println!(
             "{} errors, {} warnings, {} infos",
             counts[2], counts[1], counts[0]
         ),
+    }
+    if fixable_left > 0 && cli.format == Format::Human && !cli.quiet {
+        eprintln!(
+            "pimlint: {fixable_left} finding{} can be repaired: add --fix with --output OUT or --in-place",
+            if fixable_left == 1 { "" } else { "s" }
+        );
     }
     if failing {
         ExitCode::FAILURE
