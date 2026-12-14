@@ -1,0 +1,100 @@
+<!--
+SPDX-FileCopyrightText: 2026 Tobias Mueller <muelli@cryptobitch.de>
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+# pimlint
+
+pimlint checks vCard (`.vcf`) and iCalendar (`.ics`) exports before a migration.
+It finds data that a server or client drops, refuses or misreads.
+Examples of servers are Stalwart, other CardDAV and CalDAV servers, and JMAP servers.
+
+pimlint reads each file the way a server sees it:
+
+- Each vCard is one object.
+- In an iCalendar file, all components with the same UID are one object.
+  This includes the master and its RECURRENCE-ID overrides.
+  The object also includes the VTIMEZONE components that it refers to.
+
+## Build
+
+```sh
+cargo build --release
+```
+
+The program is `target/release/pimlint`.
+
+## Run
+
+```sh
+pimlint contacts.vcf calendar.ics
+```
+
+pimlint writes one line for each finding:
+
+```text
+calendar.ics:118: error geo-not-float: GEO "52,36;4,88" is not two decimal numbers "lat;lon"; ... (2019-05-04 Trip) [fixable]
+```
+
+The line has the file, the line number, the severity, the rule ID and a message.
+The text in parentheses is the contact name (FN) or the event date and SUMMARY.
+
+Options:
+
+| Option | Effect |
+| --- | --- |
+| `--format json` | Write all findings as one JSON array. |
+| `--max-object-size N` | Set the object size limit. The default is `512K` (Stalwart's default). Use the suffix `K` or `M` for KiB or MiB. |
+| `--fix -o OUT` | Write a repaired copy to `OUT`. If `OUT` is a directory, each input file goes into it with the same name. |
+| `--fix --in-place` | Repair the input files. |
+| `--drop-dead-photos` | With `--fix`, also remove photos that point to local files. |
+
+The exit code is 0 if there are only info findings or no findings.
+The exit code is 1 if there is an error or a warning.
+With `--fix`, findings that pimlint repaired do not count.
+The exit code is 2 for a usage error or a file that pimlint cannot read or write.
+
+## Rules
+
+| Rule ID | Format | Severity | What it finds | `--fix` |
+| --- | --- | --- | --- | --- |
+| `duplicate-uid` | both | warning | Two objects use the same UID. A server refuses the second one. In iCalendar, a master with its RECURRENCE-ID overrides is not a duplicate. | no |
+| `missing-uid` | both | warning | A card, event, task or journal has no UID. | no |
+| `missing-fn` | vCard | warning | A card has no FN (formatted name). | no |
+| `missing-dtstamp` | iCalendar | warning | An event, task, journal or free/busy component has no DTSTAMP. | no |
+| `photo-empty` | vCard | warning | `PHOTO:` has an empty value. | removes the property |
+| `photo-local-file` | vCard | warning | PHOTO is a `file:` URI. The file does not exist on other devices. | removes the property, only with `--drop-dead-photos` |
+| `photo-unknown-type` | vCard | info | An inline photo has no image type, or an `X-` type. A vCard 4 server then sends a `data:` URI with no media type. | sets the type from the image data (JPEG, PNG, GIF, WebP) |
+| `photo-bad-base64` | vCard | error | The inline photo data is not valid base64. | no |
+| `too-large` | both | warning | An object is larger than `--max-object-size`. | no |
+| `geo-not-float` | iCalendar | error | GEO is not two decimal numbers. | changes decimal commas to points (see below) |
+| `inline-attachment` | iCalendar | info | `ATTACH;VALUE=BINARY`. The message gives the decoded size. | no |
+| `tzoffset-seconds` | iCalendar | info | TZOFFSETFROM or TZOFFSETTO has seconds, for example `+013536`. Some servers drop the seconds. | no |
+| `trailing-whitespace` | iCalendar | info | A CATEGORIES value has whitespace at the start or the end. | no |
+| `syntax` | both | error | pimlint cannot parse a line, or BEGIN and END do not match. | no |
+
+## What --fix changes
+
+pimlint only repairs cases where the correct result is clear.
+It changes only the lines of the repaired properties.
+All other bytes stay the same, including line endings and line folding.
+A file with no fixable finding comes out byte-identical.
+pimlint does not change the input file unless you give `--in-place`.
+
+The repairs are:
+
+- `photo-empty`: pimlint removes the empty PHOTO property.
+- `photo-local-file`: pimlint removes the PHOTO property, but only with `--drop-dead-photos`.
+- `photo-unknown-type`: pimlint reads the first bytes of the image to find the format.
+  For an inline photo with `ENCODING=b`, it sets `TYPE=JPEG`, `TYPE=PNG`, `TYPE=GIF` or `TYPE=WEBP`.
+  For a `data:` URI, it sets the media type, for example `data:image/jpeg;base64,`.
+  If the data is not a known image format, pimlint does not change it.
+- `geo-not-float`: some programs write GEO with decimal commas, for example `52,36;4,88`.
+  pimlint changes this to `52.36;4.88`.
+  It does this only if each number has the form `123` or `123,45`, and if the result is a valid position
+  (latitude -90 to 90, longitude -180 to 180).
+
+## Licence
+
+pimlint is free software under the GNU Affero General Public License, version 3 or later.
+See `LICENSE`.
