@@ -1,0 +1,6 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:plf
+FN:Local Photo
+PHOTO;VALUE=uri:file:///home/user/.osso-abook/photos/0123456789abcdef.jpg
+END:VCARD

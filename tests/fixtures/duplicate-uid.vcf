@@ -1,0 +1,10 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:same
+FN:First Person
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:same
+FN:Second Person
+END:VCARD

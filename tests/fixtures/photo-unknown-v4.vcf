@@ -1,0 +1,12 @@
+BEGIN:VCARD
+VERSION:4.0
+UID:pu4
+FN:Data Uri
+PHOTO:data:;base64\,UklGRgAAAABXRUJQVlA4IA==
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:pu4b
+FN:Octet Stream
+PHOTO:data:application/octet-stream;base64,/9j/4AAQSkZJRgABAQA=
+END:VCARD

@@ -1,0 +1,19 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:clean-1
+FN:Erika Mustermann
+N:Mustermann;Erika;;;
+item1.EMAIL;TYPE=INTERNET:erika@example.org
+item1.X-ABLabel:work
+ADR;TYPE=home;LABEL="Heidestr. 17^n51147 K:oln; DE":;;Heidestr. 17;Koln;;51147;DE
+NOTE:This note is long enough that it has to be folded over more than one l
+ ine by the writer.
+PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQA=
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:clean-2
+FN:Max Mustermann
+PHOTO:data:image/png;base64\,iVBORw0KGgoAAAAN
+PHOTO:https://example.org/max.png
+END:VCARD

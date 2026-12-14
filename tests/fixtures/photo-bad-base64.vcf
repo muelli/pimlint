@@ -1,0 +1,12 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:pb1
+FN:Bad Inline
+PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ!!!!
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:pb2
+FN:Bad Data Uri
+PHOTO:data:image/jpeg;base64\,%%%%
+END:VCARD
