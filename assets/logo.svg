@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="pimlint logo">
+  <title>pimlint</title>
+  <!-- SPDX-FileCopyrightText: 2026 Tobias Mueller <muelli@cryptobitch.de> -->
+  <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="#1f2a44"/>
+  <!-- contact card / calendar page: a card with a punched header -->
+  <rect x="26" y="30" width="76" height="68" rx="10" fill="#f4f1ea"/>
+  <rect x="26" y="30" width="76" height="18" rx="10" fill="#e4572e"/>
+  <rect x="26" y="40" width="76" height="8" fill="#e4572e"/>
+  <rect x="42" y="22" width="8" height="16" rx="4" fill="#f4f1ea"/>
+  <rect x="78" y="22" width="8" height="16" rx="4" fill="#f4f1ea"/>
+  <!-- lint check mark -->
+  <path d="M44 76 L58 90 L86 60" fill="none" stroke="#2a9d6f" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

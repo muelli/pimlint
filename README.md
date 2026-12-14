@@ -3,6 +3,8 @@ SPDX-FileCopyrightText: 2026 Tobias Mueller <muelli@cryptobitch.de>
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
+<p align="center"><img src="assets/logo.svg" alt="pimlint logo" width="96"></p>
+
 # pimlint
 
 pimlint checks vCard (`.vcf`) and iCalendar (`.ics`) exports before a migration.
