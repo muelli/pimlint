@@ -156,8 +156,15 @@ The repairs are:
 ## Releasing
 
 1. Change `version` in `Cargo.toml`, run `cargo test`, commit.
-2. `git tag v0.1.0 && git push origin v0.1.0`. The `release` workflow builds, verifies, signs and publishes the archives.
-3. `cargo publish` to put the crate on crates.io.
+2. `git tag v0.2.0 && git push origin main v0.2.0`.
+   The `release` workflow builds, verifies, signs and publishes the archives, then publishes the crate to crates.io.
+
+The crate is published with [trusted publishing](https://crates.io/docs/trusted-publishing), so no token is stored.
+One-time setup: publish the first version by hand with `cargo publish`.
+Then add a trusted publisher in the crate's settings on crates.io:
+repository `muelli/pimlint`, workflow `release.yml`, environment `crates-io`.
+In the GitHub repository, create the environment `crates-io` (Settings, Environments).
+You can require a reviewer there for a manual approval before each publish.
 
 ## Licence
 
